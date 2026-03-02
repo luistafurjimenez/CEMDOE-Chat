@@ -98,6 +98,49 @@ app.post("/sessions/start", async (req, res) => {
   }
 });
 
+app.post("/sessions/push", (req, res) => {
+  try {
+    const { sessionId, questionId, questionText, options } = req.body || {};
+
+    if (!sessionId || typeof sessionId !== "string") {
+      return res.status(400).json({ error: "sessionId is required" });
+    }
+
+    const existing = getSession(sessionId); // ✅ uso correcto
+
+    if (!existing) {
+      return res.status(404).json({ error: "Session not found" });
+    }
+
+    const questionPayload = {
+      questionId,
+      questionText,
+      options,
+      timestamp: new Date().toISOString(),
+    };
+
+    createOrUpdateSession(        // ✅ parámetros posicionales
+      existing.sessionId,
+      existing.resumeUrl,
+      questionPayload
+    );
+
+    // Entregar al socket si ya está conectado
+    if (existing.socket && existing.socket.readyState === WebSocket.OPEN) {
+      existing.socket.send(JSON.stringify({
+        type: "question",
+        sessionId,
+        payload: questionPayload
+      }));
+    }
+
+    return res.json({ status: "question_stored" });
+  } catch (error) {
+    console.error("Error in /sessions/push:", error);
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
 const server = http.createServer(app);
 
 /**
@@ -235,6 +278,7 @@ wss.on("connection", (socket, req) => {
   }
 });
 
-server.listen(PORT, () => {
-  console.log(`Backend listening on http://localhost:${PORT}`);
+server.listen(PORT, "0.0.0.0", () => {
+  console.log(`Server running on port ${PORT}`);
 });
+
