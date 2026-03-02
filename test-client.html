@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>Minimal Test Client</title>
+</head>
+<body>
+  <h2>Minimal WebSocket Test Client</h2>
+  <div id="chat"></div>
+
+  <script>
+    const sessionId = prompt("Enter sessionId");
+
+    if (!sessionId) {
+      alert("sessionId required");
+      throw new Error("No sessionId provided");
+    }
+
+    // IMPORTANT: must include /ws and query param
+    const ws = new WebSocket(
+      `ws://localhost:3000/ws?sessionId=${encodeURIComponent(sessionId)}`
+    );
+
+    const chatDiv = document.getElementById("chat");
+
+    ws.onopen = () => {
+      console.log("WebSocket connected");
+    };
+
+    ws.onmessage = (event) => {
+      const data = JSON.parse(event.data);
+
+      if (data.type === "question") {
+        chatDiv.innerHTML = "";
+
+        const questionText = document.createElement("p");
+        questionText.innerText =
+          typeof data.payload === "string"
+            ? data.payload
+            : JSON.stringify(data.payload);
+
+        chatDiv.appendChild(questionText);
+
+        const input = document.createElement("input");
+        input.placeholder = "Type your answer";
+
+        const btn = document.createElement("button");
+        btn.innerText = "Send Answer";
+
+        btn.onclick = () => {
+          const answer = input.value;
+
+          ws.send(
+            JSON.stringify({
+              type: "answer",
+              sessionId,
+              payload: answer
+            })
+          );
+        };
+
+        chatDiv.appendChild(input);
+        chatDiv.appendChild(btn);
+      }
+
+      if (data.type === "error") {
+        alert(data.message);
+      }
+    };
+
+    ws.onclose = (event) => {
+      console.log("WebSocket closed", event.reason);
+    };
+
+    ws.onerror = (err) => {
+      console.error("WebSocket error", err);
+    };
+  </script>
+</body>
+</html>
