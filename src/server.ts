@@ -106,11 +106,7 @@ app.post("/sessions/push", (req, res) => {
       return res.status(400).json({ error: "sessionId is required" });
     }
 
-    const existing = getSession(sessionId); // ✅ uso correcto
-
-    if (!existing) {
-      return res.status(404).json({ error: "Session not found" });
-    }
+    const existing = getSession(sessionId);
 
     const questionPayload = {
       questionId,
@@ -119,19 +115,22 @@ app.post("/sessions/push", (req, res) => {
       timestamp: new Date().toISOString(),
     };
 
-    createOrUpdateSession(        // ✅ parámetros posicionales
-      existing.sessionId,
-      existing.resumeUrl,
-      questionPayload
-    );
+    if (existing) {
+      // Sesión existe → actualizar
+      createOrUpdateSession(existing.sessionId, existing.resumeUrl, questionPayload);
 
-    // Entregar al socket si ya está conectado
-    if (existing.socket && existing.socket.readyState === WebSocket.OPEN) {
-      existing.socket.send(JSON.stringify({
-        type: "question",
-        sessionId,
-        payload: questionPayload
-      }));
+      // Si el socket ya está conectado, entregar inmediatamente
+      if (existing.socket && existing.socket.readyState === WebSocket.OPEN) {
+        existing.socket.send(JSON.stringify({
+          type: "question",
+          sessionId,
+          payload: questionPayload
+        }));
+      }
+    } else {
+      // Sesión NO existe → crear sin resumeUrl (llegará luego con /sessions/start)
+      createOrUpdateSession(sessionId, "", questionPayload);
+      console.log(`Session ${sessionId} auto-created by /sessions/push`);
     }
 
     return res.json({ status: "question_stored" });
